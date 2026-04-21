@@ -1,0 +1,292 @@
+세 가지 주요 구현 사항에 대한 Flow Chart를 작성하겠습니다.
+
+
+[1 tool called]
+
+Flow Chart를 텍스트로 작성하겠습니다.
+
+# Pintos Project 2: 주요 구현 사항 Flow Chart
+
+## 1. File Descriptor (파일 디스크립터) Flow Chart
+
+```
+프로세스 시작
+    ↓
+init_fd_table() 호출
+    ↓
+FD 테이블 초기화 (fd_table[128] = NULL)
+    ↓
+next_fd = 2 설정 (0: stdin, 1: stdout)
+    ↓
+┌─────────────────────────────────────┐
+│ 파일 열기 요청 (open 시스템 콜)      │
+└─────────────────────────────────────┘
+    ↓
+filesys_open() 호출
+    ↓
+파일 열기 성공?
+    ├─ YES → allocate_fd() 호출
+    │   ↓
+    │   FD 테이블에서 빈 슬롯 찾기
+    │   ↓
+    │   빈 슬롯 있음?
+    │   ├─ YES → 파일 구조체 저장
+    │   │   ↓
+    │   │   FD 번호 반환
+    │   └─ NO → -1 반환 (FD 부족)
+    └─ NO → -1 반환 (파일 없음)
+    ↓
+┌─────────────────────────────────────┐
+│ 파일 닫기 요청 (close 시스템 콜)     │
+└─────────────────────────────────────┘
+    ↓
+get_file() 호출로 파일 구조체 가져오기
+    ↓
+파일 구조체 존재?
+    ├─ YES → file_close() 호출
+    │   ↓
+    │   FD 테이블에서 NULL로 설정
+    └─ NO → 무시
+    ↓
+프로세스 종료 시
+    ↓
+모든 FD 정리 (process_exit())
+```
+
+## 2. System Calls (시스템 콜) Flow Chart
+
+```
+사용자 프로그램에서 시스템 콜 호출
+    ↓
+인터럽트 발생 (0x30)
+    ↓
+syscall_handler() 진입
+    ↓
+사용자 스택에서 시스템 콜 번호 읽기
+    ↓
+validate_user_ptr()로 스택 포인터 검증
+    ↓
+시스템 콜 번호에 따른 분기
+    ↓
+┌─────────────────────────────────────┐
+│ 각 시스템 콜별 처리                  │
+└─────────────────────────────────────┘
+    ↓
+인자 검증 및 추출
+    ↓
+포인터 인자 검증 (validate_user_range)
+    ↓
+시스템 콜 실행
+    ↓
+결과를 eax 레지스터에 저장
+    ↓
+사용자 프로그램으로 복귀
+    ↓
+┌─────────────────────────────────────┐
+│ 시스템 콜별 상세 처리                │
+└─────────────────────────────────────┘
+
+SYS_HALT:
+    ↓
+shutdown_power_off() 호출
+
+SYS_EXIT:
+    ↓
+exit_status 설정
+    ↓
+부모에게 종료 알림
+    ↓
+thread_exit() 호출
+
+SYS_EXEC:
+    ↓
+명령행 문자열 복사 (copy_in_string)
+    ↓
+process_execute() 호출
+    ↓
+자식 프로세스 TID 반환
+
+SYS_WAIT:
+    ↓
+자식 프로세스 찾기
+    ↓
+자식 종료 대기 (sema_down)
+    ↓
+exit_status 반환
+
+SYS_CREATE:
+    ↓
+파일명 복사 (copy_in_string)
+    ↓
+filesys_lock 획득
+    ↓
+filesys_create() 호출
+    ↓
+filesys_lock 해제
+    ↓
+결과 반환
+
+SYS_OPEN:
+    ↓
+파일명 복사 (copy_in_string)
+    ↓
+filesys_lock 획득
+    ↓
+filesys_open() 호출
+    ↓
+filesys_lock 해제
+    ↓
+FD 할당 (allocate_fd)
+    ↓
+FD 번호 반환
+
+SYS_READ:
+    ↓
+size = 0 체크 → 즉시 0 반환
+    ↓
+버퍼 검증 (validate_user_range)
+    ↓
+fd 타입 확인
+    ├─ 0 (stdin) → input_getc() 반복
+    ├─ 1 (stdout) → -1 반환 (읽기 불가)
+    └─ 기타 → 파일에서 읽기
+    ↓
+결과를 사용자 버퍼에 복사 (copy_to_user)
+    ↓
+읽은 바이트 수 반환
+
+SYS_WRITE:
+    ↓
+size = 0 체크 → 즉시 0 반환
+    ↓
+버퍼 검증 (validate_user_range)
+    ↓
+fd 타입 확인
+    ├─ 0 (stdin) → -1 반환 (쓰기 불가)
+    ├─ 1 (stdout) → putbuf() 호출
+    └─ 기타 → 파일에 쓰기
+    ↓
+쓴 바이트 수 반환
+```
+
+## 3. Synchronization in Filesystem (파일시스템 동기화) Flow Chart
+
+```
+시스템 초기화
+    ↓
+syscall_init() 호출
+    ↓
+filesys_lock 초기화 (lock_init)
+    ↓
+┌─────────────────────────────────────┐
+│ 파일시스템 접근 시 동기화            │
+└─────────────────────────────────────┘
+    ↓
+파일 관련 시스템 콜 호출
+    ↓
+lock_acquire(&filesys_lock)
+    ↓
+파일시스템 작업 수행
+    ├─ filesys_create()
+    ├─ filesys_remove()
+    ├─ filesys_open()
+    ├─ file_read()
+    ├─ file_write()
+    └─ file_seek()
+    ↓
+lock_release(&filesys_lock)
+    ↓
+다음 프로세스가 파일시스템 접근 가능
+    ↓
+┌─────────────────────────────────────┐
+│ 프로세스 간 동기화                  │
+└─────────────────────────────────────┘
+
+프로세스 생성 (process_execute):
+    ↓
+자식 프로세스 상태 구조체 생성
+    ↓
+load_sema, wait_sema 초기화
+    ↓
+새 스레드 생성
+    ↓
+부모가 load_sema로 로드 완료 대기
+    ↓
+자식이 로드 완료 후 sema_up(&load_sema)
+    ↓
+부모가 로드 결과 확인 후 반환
+
+프로세스 대기 (process_wait):
+    ↓
+자식 프로세스 찾기
+    ↓
+자식이 이미 종료됨?
+    ├─ YES → exit_status 반환
+    └─ NO → sema_down(&wait_sema)로 대기
+    ↓
+자식이 종료되면 sema_up(&wait_sema)
+    ↓
+부모가 깨어나서 exit_status 반환
+
+프로세스 종료 (process_exit):
+    ↓
+부모에게 종료 알림
+    ↓
+child_status->exited = true 설정
+    ↓
+sema_up(&wait_sema)로 부모에게 알림
+    ↓
+모든 자식 프로세스 정리
+    ↓
+모든 파일 디스크립터 정리
+    ↓
+페이지 디렉토리 정리
+    ↓
+스레드 종료
+
+예외 처리 동기화:
+    ↓
+페이지 폴트 또는 잘못된 메모리 접근
+    ↓
+kill() 함수 호출
+    ↓
+sys_exit(-1) 호출
+    ↓
+프로세스 종료 처리
+    ↓
+부모에게 종료 알림 (sema_up)
+```
+
+## 통합 동기화 Flow Chart
+
+```
+시스템 시작
+    ↓
+filesys_lock 초기화
+    ↓
+┌─────────────────────────────────────┐
+│ 사용자 프로그램 실행                 │
+└─────────────────────────────────────┘
+    ↓
+시스템 콜 호출
+    ↓
+파일 관련 시스템 콜?
+    ├─ YES → filesys_lock 획득
+    │   ↓
+    │   파일시스템 작업 수행
+    │   ↓
+    │   filesys_lock 해제
+    └─ NO → 일반 시스템 콜 처리
+    ↓
+프로세스 간 통신 필요?
+    ├─ YES → 세마포어로 동기화
+    └─ NO → 계속 실행
+    ↓
+프로세스 종료 시
+    ↓
+모든 동기화 객체 정리
+    ↓
+시스템 안정성 유지
+```
+
+이러한 Flow Chart들은 Pintos Project 2의 세 가지 핵심 구현 사항이 어떻게 상호작용하며 시스템의 안정성과 동기화를 보장하는지를 보여줍니다.

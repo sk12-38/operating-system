@@ -1,0 +1,43 @@
+사용자의 요청을 이해했습니다. 현재 구현된 소스 코드를 분석하여 파일 시스템 관련 system call들을 3문장 이내로 정리하겠습니다.
+
+[2 tools called]
+
+완벽합니다. 소스 코드를 분석했으니 이제 보고서 형식에 맞춰 각 system call을 3문장 이내로 정리하겠습니다.
+
+---
+
+## Ⅱ.B. 개발 내용 → 2. System Calls
+
+**이번 프로젝트에서 개발한 시스템 콜에 대한 간략한 설명**  
+*(하나의 시스템 콜 당 최대 3문장으로 간략히 설명)*
+
+**create(const char \*file, unsigned initial_size)**  
+지정한 이름과 초기 크기를 가진 새로운 파일을 생성하는 시스템 콜이다. 내부적으로 `filesys_create()`를 호출하며, 파일 시스템 동기화를 위해 `filesys_lock`을 획득한 후 작업을 수행한다. 성공 시 true, 실패 시 false를 반환하며, 파일명이 14자를 초과하면 실패 처리된다.
+
+**remove(const char \*file)**  
+파일 시스템에서 지정된 파일을 삭제하는 시스템 콜이다. 내부적으로 `filesys_remove()`를 호출하며, 파일이 열려 있는 상태에서도 삭제 표시가 가능하다. 동기화를 위해 `filesys_lock`을 사용하며, 성공 시 true, 실패 시 false를 반환한다.
+
+**open(const char \*file)**  
+지정된 파일을 열고 파일 디스크립터(fd)를 반환하는 시스템 콜이다. 내부적으로 `filesys_open()`을 호출하여 파일 구조체를 얻은 후, `allocate_fd()`를 통해 FD 테이블에 등록한다. 성공 시 fd(2 이상의 정수)를 반환하며, 실패 시 -1을 반환한다.
+
+**filesize(int fd)**  
+열려 있는 파일의 크기를 바이트 단위로 반환하는 시스템 콜이다. `get_file()`로 파일 구조체를 가져온 후 `file_length()`를 호출하여 크기를 구한다. 잘못된 fd이거나 표준 입출력(0, 1)일 경우 -1을 반환한다.
+
+**read(int fd, void \*buffer, unsigned size)**  
+파일 또는 표준 입력으로부터 데이터를 읽어 버퍼에 저장하는 시스템 콜이다. fd가 0(stdin)이면 `input_getc()`를 사용하여 키보드 입력을 받고, 일반 파일의 경우 `file_read()`를 호출하여 파일에서 데이터를 읽는다. 읽은 바이트 수를 반환하며, 파일 I/O 시 `filesys_lock`으로 동기화를 보장한다.
+
+**write(int fd, const void \*buffer, unsigned size)**  
+버퍼의 데이터를 파일 또는 표준 출력에 쓰는 시스템 콜이다. fd가 1(stdout)이면 `putbuf()`를 사용하여 콘솔에 출력하고, 일반 파일의 경우 `file_write()`를 호출하여 파일에 데이터를 기록한다. 쓴 바이트 수를 반환하며, 파일 I/O 시 `filesys_lock`으로 동기화를 수행한다.
+
+**seek(int fd, unsigned position)**  
+파일의 읽기/쓰기 위치를 지정한 바이트 위치로 이동시키는 시스템 콜이다. 내부적으로 `file_seek()`을 호출하며, 표준 입출력(fd 0, 1)에 대해서는 동작하지 않는다. 파일 접근 시 `filesys_lock`을 사용하여 동기화한다.
+
+**tell(int fd)**  
+파일의 현재 읽기/쓰기 위치를 바이트 단위로 반환하는 시스템 콜이다. `get_file()`로 파일 구조체를 가져온 후 `file_tell()`을 호출하여 현재 위치를 얻는다. 잘못된 fd이거나 표준 입출력일 경우 -1을 반환한다.
+
+**close(int fd)**  
+열려 있는 파일을 닫고 관련 자원을 해제하는 시스템 콜이다. `deallocate_fd()`를 호출하여 FD 테이블에서 해당 파일을 제거하고 `file_close()`로 파일 구조체를 정리한다. 프로세스 종료 시 모든 열린 파일은 자동으로 닫힌다.
+
+---
+
+이 내용은 보고서의 **"Ⅱ.B. 개발 내용 → 2. System Calls"** 항목에 바로 복사하여 사용할 수 있습니다. 각 시스템 콜은 3문장 이내로 작성되었으며, 내부 구현 함수(`filesys_create`, `file_read`, `input_getc`, `putbuf` 등)와 동기화 메커니즘(`filesys_lock`)이 명시되어 있습니다.
